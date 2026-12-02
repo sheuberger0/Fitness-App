@@ -341,7 +341,8 @@ private val MensaPortionChoices = listOf(0.5, 1.0, 1.5, 2.0)
  * Die Werte nach deiner Korrektur (ohne Korrektur: genau die Startwerte).
  *
  * Was du korrigiert hast, gilt nicht mehr als geschätzt. Geschätzt bleibt nur der Teil, den du nicht angefasst
- * hast: bei einer Schätzung nach dem Namen die Kalorien, bei den Angaben der ETH das berechnete Protein.
+ * hast: bei einer Schätzung nach dem Namen die Kalorien, bei der Polymensa (Angaben pro 100 g, Portion
+ * angenommen) Kalorien und Protein, solange du nicht beide korrigiert hast.
  * Kohlenhydrate und Fett stehen nicht im Sheet; sie wachsen mit den Kalorien mit (doppelte Kalorien heißt
  * meist eine doppelt so große Portion), statt bei der alten Portion stehen zu bleiben.
  */
@@ -355,7 +356,7 @@ private fun editedPortion(
     val ratio = if (kcalChanged && start.kcal > 0) kcal / start.kcal else 1.0
     val stillEstimated = start.estimated && when (start.origin) {
         PortionOrigin.GUESS -> !kcalChanged
-        PortionOrigin.PUBLISHED -> !proteinChanged
+        PortionOrigin.PUBLISHED -> !(kcalChanged && proteinChanged)
         // Vom letzten Mal: Welcher Teil damals geschätzt war, ist nicht bekannt. Eine Korrektur gilt fürs Ganze.
         PortionOrigin.LAST_TIME -> !kcalChanged && !proteinChanged
     }

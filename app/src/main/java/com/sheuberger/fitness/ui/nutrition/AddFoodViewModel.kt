@@ -91,7 +91,12 @@ class AddFoodViewModel(
     private val menus = MutableStateFlow<Map<LocalDate, MenuLoad>>(emptyMap())
     private val loadJobs = mutableMapOf<LocalDate, Job>()
 
-    private val mensaPart = combine(mensaSettings.preferences, menus) { prefs, loaded -> prefs.mensas to loaded }
+    // Polymensa-Gerichte mit dem Portionsgewicht aus den Mensa-Einstellungen, wie im Mensa-Tab.
+    private val mensaPart = combine(mensaSettings.preferences, menus) { prefs, loaded ->
+        prefs.mensas to loaded.mapValues { (_, load) ->
+            if (load is MenuLoad.Loaded) MenuLoad.Loaded(load.menu.withPortion(prefs.polyPortionG)) else load
+        }
+    }
 
     private val catalogQuery = MutableStateFlow("")
 

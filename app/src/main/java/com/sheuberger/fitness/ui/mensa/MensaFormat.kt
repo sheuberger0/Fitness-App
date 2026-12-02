@@ -38,10 +38,13 @@ object MensaFormat {
         }
     }
 
-    /** Zahl ohne Einheit für eine Kennzahl. */
-    fun metricValue(meal: RankedMeal, by: RankBy): String = when (by) {
-        RankBy.Protein -> meal.nutrition.proteinG.roundToInt().toString()
-        RankBy.Calories -> meal.nutrition.kcal.roundToInt().toString()
-        RankBy.Value -> decimal(meal.proteinPerFranc)
+    /** Zahl ohne Einheit für eine Kennzahl, mit "≈" davor, wenn sie hochgerechnet ist (Polymensa). */
+    fun metricValue(meal: RankedMeal, by: RankBy): String {
+        val number = when (by) {
+            RankBy.Protein -> meal.nutrition.proteinG.roundToInt().toString()
+            RankBy.Calories -> meal.nutrition.kcal.roundToInt().toString()
+            RankBy.Value -> decimal(meal.proteinPerFranc)
+        }
+        return if (meal.nutrition.estimated) "≈ $number" else number
     }
 }

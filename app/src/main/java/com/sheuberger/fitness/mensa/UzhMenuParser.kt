@@ -73,6 +73,7 @@ object UzhMenuParser {
         val isSide = parts.any { it.startsWith("nebe") || it.contains("dessert") || it.contains("suppe") }
 
         val vegan = dish.bool("isVegan") == true
+        val verdict = nutrition(dish["stats"]?.obj, main = !isSide)
         return Meal(
             mensa = mensa,
             time = time,
@@ -80,26 +81,31 @@ object UzhMenuParser {
             name = name.calmCase(),
             description = dish.str("description")?.trim().orEmpty(),
             prices = prices,
-            nutrition = nutrition(dish["stats"]?.obj),
+            nutrition = (verdict as? Verdict.Accepted)?.nutrition,
             vegetarian = vegan || dish.bool("isVegetarian") == true,
             vegan = vegan,
             isSide = isSide,
+            nutritionProblem = (verdict as? Verdict.Rejected)?.reason,
         )
     }
 
-    private fun nutrition(stats: JsonObject?): Nutrition? {
-        stats ?: return null
+    /**
+     * Nährwerte pro Portion, z. B. `"energy":{"amount":714.5,"unit":"kcal"}`, und das Portionsgewicht
+     * (`"servingWeight":{"amount":600,"unit":"g"}`). Geprüft von [NutritionCheck].
+     */
+    private fun nutrition(stats: JsonObject?, main: Boolean): Verdict {
+        stats ?: return Verdict.Missing
         fun amount(key: String) = stats[key]?.obj?.double("amount")
-        // Unplausible Werte (siehe Plausible) zählen wie fehlende.
-        val kcal = Plausible.kcal(amount("energy")) ?: return null
-        val protein = Plausible.proteinG(amount("protein")) ?: return null
-        return Nutrition(
-            kcal = kcal,
-            proteinG = protein,
-            carbsG = Plausible.carbsG(amount("carbohydrates")),
-            fatG = Plausible.fatG(amount("fat")),
-            weightG = Plausible.weightG(stats["servingWeight"]?.obj?.double("amount")),
-            estimated = false,
+        // Ein Gewicht in einer anderen Einheit als Gramm kennen wir nicht, dann lieber ohne.
+        val weightUnit = stats["servingWeight"]?.obj?.str("unit")
+        return NutritionCheck.portion(
+            energy = amount("energy"),
+            energyUnit = stats["energy"]?.obj?.str("unit"),
+            proteinG = amount("protein"),
+            carbsG = amount("carbohydrates"),
+            fatG = amount("fat"),
+            weightG = amount("servingWeight")?.takeIf { weightUnit == null || weightUnit.equals("g", ignoreCase = true) },
+            main = main,
         )
     }
 

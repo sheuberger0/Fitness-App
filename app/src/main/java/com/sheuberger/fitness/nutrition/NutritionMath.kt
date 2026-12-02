@@ -120,9 +120,14 @@ fun Meal.publishedPortion(): PortionValues? = nutrition?.let {
  * 1. Dein letzter Eintrag desselben Gerichts (falls du z. B. eine größere Portion korrigiert hast),
  * 2. sonst die Angaben der Mensa,
  * 3. sonst die Schätzung nach Stichworten ([guess]).
+ *
+ * Ausnahme Polymensa: Ist ihr Wert hochgerechnet und war auch der letzte Eintrag noch geschätzt (du hast nicht
+ * beides korrigiert), gilt die frische Hochrechnung. Sonst kämen alte Werte zurück, z. B. die bis Version 2.3
+ * falsch berechneten oder solche mit einem inzwischen geänderten Portionsgewicht.
  */
 fun mensaPortion(meal: Meal, last: FoodEntry?, guess: () -> PortionValues): PortionValues {
-    if (last != null && last.amount > 0 && last.unit == EntryUnit.PORTION) {
+    val staleEstimate = last != null && last.estimated && meal.nutrition?.estimated == true
+    if (last != null && last.amount > 0 && last.unit == EntryUnit.PORTION && !staleEstimate) {
         val f = 1.0 / last.amount
         return PortionValues(
             kcal = last.kcal * f,

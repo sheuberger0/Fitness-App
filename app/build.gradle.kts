@@ -19,8 +19,8 @@ android {
         applicationId = "com.sheuberger.fitnesstracker"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "2.2"
+        versionCode = 15
+        versionName = "2.4"
     }
 
     // Signatur für die Release-APK. Android installiert nur signierte Apps, und Updates
