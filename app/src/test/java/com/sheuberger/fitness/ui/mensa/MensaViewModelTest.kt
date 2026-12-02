@@ -108,6 +108,36 @@ class MensaViewModelTest {
         assertEquals(4.0, stepBudget(4.0, -1), 0.001)
     }
 
+    @Test
+    fun portionInFuenfzigGrammSchritten_zwischen300Und900() {
+        assertEquals(600.0, stepPortion(550.0, +1), 0.001)
+        assertEquals(500.0, stepPortion(550.0, -1), 0.001)
+        assertEquals(300.0, stepPortion(300.0, -1), 0.001)
+        assertEquals(900.0, stepPortion(900.0, +1), 0.001)
+    }
+
+    @Test
+    fun zahlUndEinheitBleibenInEinerZeile() {
+        assertEquals("nachgerechnet 1257\u00A0kcal, 7,6\u00A0g Protein", "nachgerechnet 1257 kcal, 7,6 g Protein".keepUnits())
+        assertEquals("386\u00A0kJ und 9.50\u00A0CHF", "386 kJ und 9.50 CHF".keepUnits())
+        // Nur direkt nach einer Zahl, und nur ganze Einheiten.
+        assertEquals("ein g im Text, 3 gute Gerichte", "ein g im Text, 3 gute Gerichte".keepUnits())
+    }
+
+    @Test
+    fun polymensaPortion_rechnetDieRanglisteUmUndBleibtGespeichert() {
+        val vm = viewModel()
+        fun dalKcal(state: MensaUiState) =
+            state.ranking?.ranked?.firstOrNull { it.meal.name == "Rotes Linsen Dal" }?.nutrition?.kcal
+        // 210 kcal pro 100 g, Standard 550 g pro Portion.
+        assertEquals(210 * 5.5, dalKcal(vm.stateWhere { dalKcal(it) != null })!!, 0.01)
+
+        vm.updatePrefs { it.copy(polyPortionG = 400.0) }
+        assertEquals(210 * 4.0, dalKcal(vm.stateWhere { dalKcal(it) == 210 * 4.0 })!!, 0.01)
+        // Ein neues Öffnen der App liest das gespeicherte Gewicht.
+        assertEquals(400.0, MensaSettings(context).preferences.value.polyPortionG, 0.001)
+    }
+
     // --- Was heute noch fehlt ---
 
     @Test

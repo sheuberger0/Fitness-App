@@ -165,8 +165,8 @@ class MensaSecurityTest {
     }
 
     @Test
-    fun eth_unplausiblesPortionsgewichtGibtKeineNaehrwerte() {
-        // 2900 kcal bei 50 kcal pro 100 g wären 5,8 kg.
+    fun eth_widerspruechlicheEnergieGibtKeineNaehrwerte() {
+        // 2900 kJ sind 693 kcal, angegeben sind 50 kcal, und die Makros ergeben 114 kcal: Keine Lesart passt.
         val meals = EthMenuParser.parse(
             ethBody(ethMeal(energy = "2900", kcal100 = "50", protein = "1")),
             LocalDate.of(2026, 11, 2),
@@ -182,12 +182,13 @@ class MensaSecurityTest {
     }
 
     @Test
-    fun eth_gueltigeWerteBleibenGleich() {
+    fun eth_gueltigeWerteGeltenPro100g() {
         val n = EthMenuParser.parse(ethBody(ethMeal()), LocalDate.of(2026, 11, 2)).single().nutrition!!
-        assertEquals(584.0, n.kcal, 0.001)
-        assertEquals(6.4 * 584 / 139, n.proteinG, 0.001)
-        assertEquals(11 * 584 / 139.0, n.carbsG!!, 0.001)
-        assertEquals(7.3 * 584 / 139, n.fatG!!, 0.001)
+        // Pro 100 g: 139 kcal, 6,4 g Protein, 11 g Kohlenhydrate, 7,3 g Fett. Portion: 550 g.
+        assertEquals(139 * 5.5, n.kcal, 0.001)
+        assertEquals(6.4 * 5.5, n.proteinG, 0.001)
+        assertEquals(11 * 5.5, n.carbsG!!, 0.001)
+        assertEquals(7.3 * 5.5, n.fatG!!, 0.001)
     }
 
     @Test

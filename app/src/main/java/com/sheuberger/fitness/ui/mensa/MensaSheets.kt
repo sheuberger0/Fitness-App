@@ -10,10 +10,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,8 +30,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.sheuberger.fitness.mensa.CheckLevel
+import com.sheuberger.fitness.mensa.CheckNote
 import com.sheuberger.fitness.mensa.Mensa
 import com.sheuberger.fitness.mensa.MensaPreferences
+import com.sheuberger.fitness.mensa.Per100g
 import com.sheuberger.fitness.mensa.PriceGroup
 import com.sheuberger.fitness.mensa.RankedMeal
 import com.sheuberger.fitness.ui.components.AppFieldShape
@@ -71,25 +81,45 @@ fun MealDetailSheet(meal: RankedMeal, group: PriceGroup, onDismiss: () -> Unit, 
             SectionLabel(if (n != null) "Nährwerte pro Portion" else "Nährwerte")
             Spacer(Modifier.height(8.dp))
             if (n != null) {
+                // "≈": hochgerechnet aus den Angaben pro 100 g (Polymensa).
+                val approx = if (n.estimated) "≈ " else ""
                 InfoTable(
                     buildList {
-                        add("Kalorien" to "${n.kcal.roundToInt()} kcal")
-                        add("Protein" to MensaFormat.grams(n.proteinG))
-                        n.carbsG?.let { add("Kohlenhydrate" to MensaFormat.grams(it)) }
-                        n.fatG?.let { add("Fett" to MensaFormat.grams(it)) }
-                        n.weightG?.let { add("Portion" to "${it.roundToInt()} g") }
-                        add("Protein pro Franken" to "${MensaFormat.decimal(meal.proteinPerFranc)} g")
+                        add("Kalorien" to "$approx${n.kcal.roundToInt()} kcal")
+                        add("Protein" to approx + MensaFormat.grams(n.proteinG))
+                        n.carbsG?.let { add("Kohlenhydrate" to approx + MensaFormat.grams(it)) }
+                        n.fatG?.let { add("Fett" to approx + MensaFormat.grams(it)) }
+                        n.weightG?.let { add("Portion" to if (n.estimated) "≈ ${it.roundToInt()} g, angenommen" else "${it.roundToInt()} g") }
+                        add("Protein pro Franken" to "$approx${MensaFormat.decimal(meal.proteinPerFranc)} g")
                     },
                 )
-                if (n.estimated) {
+                n.per100g?.let { per100g ->
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Die ETH gibt Protein, Kohlenhydrate und Fett pro 100 g an und die Kalorien pro Portion. " +
-                            "Daraus sind Portionsgewicht und Werte pro Portion berechnet.",
+                        (
+                            "Die Polymensa gibt Nährwerte nur pro 100 g an (${per100gSummary(per100g)}), aber nicht, " +
+                                "wie schwer eine Portion ist. Die App rechnet mit ${n.weightG?.roundToInt()} g; in den " +
+                                "Einstellungen lässt sich das ändern, am besten nach einmal Teller-Wiegen."
+                            ).keepUnits(),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (n.checks.isNotEmpty()) {
+                    Spacer(Modifier.height(20.dp))
+                    SectionLabel("Prüfung")
+                    Spacer(Modifier.height(8.dp))
+                    CheckList(n.checks)
+                }
+            } else if (m.nutritionProblem != null) {
+                CheckList(listOf(CheckNote(CheckLevel.Warning, m.nutritionProblem)), failed = true)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Die Mensa gibt Nährwerte an, aber sie haben die Prüfung nicht bestanden. Deshalb steht das Gericht " +
+                        "nicht in der Rangliste, und beim Eintragen schätzt die App nach dem Namen.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             } else {
                 Text(
                     "Diese Mensa gibt für das Gericht keine Nährwerte an.",
@@ -149,38 +179,37 @@ fun MensaSettingsSheet(
             Spacer(Modifier.height(20.dp))
             SectionLabel("Budget pro Gericht")
             Spacer(Modifier.height(8.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(AppFieldShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .padding(6.dp),
-            ) {
-                CircleIconButton(
-                    icon = Icons.Filled.Remove,
-                    contentDescription = "Budget senken",
-                    onClick = { onChange { it.copy(budget = stepBudget(it.budget, -1)) } },
-                    enabled = prefs.budget > MensaPreferences.MIN_BUDGET,
-                    size = 48.dp,
-                )
-                Text(
-                    text = MensaFormat.chf(prefs.budget),
-                    style = MaterialTheme.typography.headlineSmall,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
-                )
-                CircleIconButton(
-                    icon = Icons.Filled.Add,
-                    contentDescription = "Budget erhöhen",
-                    onClick = { onChange { it.copy(budget = stepBudget(it.budget, +1)) } },
-                    enabled = prefs.budget < MensaPreferences.MAX_BUDGET,
-                    size = 48.dp,
-                )
-            }
+            Stepper(
+                value = MensaFormat.chf(prefs.budget),
+                what = "Budget",
+                onStep = { direction -> onChange { it.copy(budget = stepBudget(it.budget, direction)) } },
+                canDecrease = prefs.budget > MensaPreferences.MIN_BUDGET,
+                canIncrease = prefs.budget < MensaPreferences.MAX_BUDGET,
+            )
             Spacer(Modifier.height(6.dp))
             Text(
                 "Nur Gerichte bis zu diesem Preis kommen in die Rangliste.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Spacer(Modifier.height(20.dp))
+            SectionLabel("Portion in der Polymensa")
+            Spacer(Modifier.height(8.dp))
+            Stepper(
+                value = "${prefs.polyPortionG.roundToInt()} g",
+                what = "Portionsgewicht",
+                onStep = { direction -> onChange { it.copy(polyPortionG = stepPortion(it.polyPortionG, direction)) } },
+                canDecrease = prefs.polyPortionG > MensaPreferences.MIN_POLY_PORTION_G,
+                canIncrease = prefs.polyPortionG < MensaPreferences.MAX_POLY_PORTION_G,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                (
+                    "Die Polymensa gibt Nährwerte nur pro 100 g an. Mit diesem Gewicht rechnet die App sie auf eine " +
+                        "Portion hoch. Die UZH-Mensen geben das Gewicht selbst an, meist 500 bis 650 g. Wiegst du " +
+                        "deinen Teller einmal, wird es genauer."
+                    ).keepUnits(),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -213,6 +242,97 @@ internal fun stepBudget(current: Double, direction: Int): Double {
     val step = MensaPreferences.BUDGET_STEP
     val next = (Math.round(current / step) + direction) * step
     return next.coerceIn(MensaPreferences.MIN_BUDGET, MensaPreferences.MAX_BUDGET)
+}
+
+/** Portionsgewicht der Polymensa in 50-g-Schritten, auf den nächsten Schritt gerundet. */
+internal fun stepPortion(current: Double, direction: Int): Double {
+    val step = MensaPreferences.PORTION_STEP_G
+    val next = (Math.round(current / step) + direction) * step
+    return next.coerceIn(MensaPreferences.MIN_POLY_PORTION_G, MensaPreferences.MAX_POLY_PORTION_G)
+}
+
+/** − Wert + auf einer Fläche, für Budget und Portionsgewicht. [what] für die Vorlese-Beschriftung der Knöpfe. */
+@Composable
+private fun Stepper(
+    value: String,
+    what: String,
+    onStep: (direction: Int) -> Unit,
+    canDecrease: Boolean,
+    canIncrease: Boolean,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(AppFieldShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(6.dp),
+    ) {
+        CircleIconButton(
+            icon = Icons.Filled.Remove,
+            contentDescription = "$what senken",
+            onClick = { onStep(-1) },
+            enabled = canDecrease,
+            size = 48.dp,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.headlineSmall,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(1f),
+        )
+        CircleIconButton(
+            icon = Icons.Filled.Add,
+            contentDescription = "$what erhöhen",
+            onClick = { onStep(+1) },
+            enabled = canIncrease,
+            size = 48.dp,
+        )
+    }
+}
+
+/** Zahl und Einheit bleiben in einer Zeile: Sonst bricht z. B. "1257 kcal" zwischen Zahl und Einheit um. */
+private val NumberAndUnit = Regex("""(\d) (kcal|kJ|g|CHF)\b""")
+
+internal fun String.keepUnits(): String = replace(NumberAndUnit, "\$1\u00A0\$2")
+
+/** "117 kcal, 4,8 g Protein, 15 g Kohlenhydrate, 3,8 g Fett" */
+private fun per100gSummary(p: Per100g): String = buildList {
+    add("${p.kcal.roundToInt()} kcal")
+    add("${MensaFormat.decimal(p.proteinG)} g Protein")
+    p.carbsG?.let { add("${MensaFormat.decimal(it)} g Kohlenhydrate") }
+    p.fatG?.let { add("${MensaFormat.decimal(it)} g Fett") }
+}.joinToString(", ")
+
+/**
+ * Die Ergebnisse der Prüfung, je eine Zeile mit Zeichen: ✓ bestanden, i zur Info, ⚠ verdächtig.
+ * [failed]: Die Werte sind durchgefallen; dann steht ein ✗ statt ⚠.
+ */
+@Composable
+private fun CheckList(notes: List<CheckNote>, failed: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(AppFieldShape)
+            .background(colors.surfaceContainer)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        notes.forEach { note ->
+            val (icon, tint) = when {
+                failed -> Icons.Outlined.Cancel to colors.error
+                note.level == CheckLevel.Passed -> Icons.Outlined.CheckCircle to colors.primary
+                note.level == CheckLevel.Info -> Icons.Outlined.Info to colors.onSurfaceVariant
+                else -> Icons.Outlined.WarningAmber to colors.error
+            }
+            Row {
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 1.dp).size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(note.text.keepUnits(), style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+            }
+        }
+    }
 }
 
 /** Zweispaltige Tabelle auf einer warmen Fläche, wie die Statistik-Karten. */

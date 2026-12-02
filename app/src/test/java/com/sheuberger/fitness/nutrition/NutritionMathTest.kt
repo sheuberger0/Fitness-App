@@ -107,6 +107,25 @@ class NutritionMathTest {
     }
 
     @Test
+    fun mensaPortionIgnoresAnOldEstimateWhenThePolymensaValueIsEstimated() {
+        // Bis Version 2.3 eingetragen: 584 "kcal" (eigentlich kJ pro 100 g), unverändert übernommen, also geschätzt.
+        val old = FoodEntry(date = day, meal = MealSlot.LUNCH, name = "Pasta Arrabbiata", kcal = 584.0, proteinG = 26.6,
+            source = EntrySource.MENSA, estimated = true)
+        val polymensa = meal(Nutrition(764.5, 35.2, null, null, 550.0, estimated = true))
+        val fresh = mensaPortion(polymensa, old) { error("keine Schätzung nötig") }
+        assertEquals(PortionOrigin.PUBLISHED, fresh.origin)
+        assertEquals(764.5, fresh.kcal, 1e-9)
+
+        // Selbst korrigiert (kcal und Protein, also nicht mehr geschätzt): Dein Eintrag gilt weiter.
+        val corrected = old.copy(kcal = 900.0, proteinG = 40.0, estimated = false)
+        assertEquals(PortionOrigin.LAST_TIME, mensaPortion(polymensa, corrected) { error("") }.origin)
+
+        // UZH-Werte gelten pro Portion und sind nicht geschätzt: Der letzte Eintrag gilt wie bisher.
+        val uzh = meal(Nutrition(938.0, 28.9, null, null, 829.0, estimated = false))
+        assertEquals(PortionOrigin.LAST_TIME, mensaPortion(uzh, old) { error("") }.origin)
+    }
+
+    @Test
     fun mensaEntryCopiesDishAndPortion() {
         val dish = meal(Nutrition(850.0, 30.0, null, null, null, estimated = false))
         val entry = dish.toEntry(1.5, dish.publishedPortion()!!, day, MealSlot.LUNCH, now = 5)

@@ -46,9 +46,12 @@ enum class PriceGroup(val label: String) {
 }
 
 /**
- * Nährwerte für eine ganze Portion.
- * [estimated]: Die ETH gibt Protein, Kohlenhydrate und Fett nur pro 100 g an, die Kalorien aber pro Portion.
- * Daraus rechnen wir das Portionsgewicht und dann das Protein pro Portion aus (siehe [EthMenuParser]).
+ * Nährwerte für eine ganze Portion, geprüft von [NutritionCheck].
+ *
+ * [estimated]: Die Polymensa gibt alle Nährwerte nur pro 100 g an ([per100g]) und verrät nicht, wie schwer eine
+ * Portion ist. Die Werte pro Portion sind dann mit einem angenommenen Gewicht ([weightG]) hochgerechnet, das sich
+ * in den Mensa-Einstellungen ändern lässt (siehe [withPortion]).
+ * [checks]: was die Prüfung ergeben hat, fürs Detail-Sheet.
  */
 data class Nutrition(
     val kcal: Double,
@@ -57,7 +60,32 @@ data class Nutrition(
     val fatG: Double?,
     val weightG: Double?,
     val estimated: Boolean,
-)
+    val per100g: Per100g? = null,
+    val checks: List<CheckNote> = emptyList(),
+) {
+    /** Die Prüfung hat etwas Verdächtiges gefunden, das die Werte aber nicht widerlegt (Warnzeichen in der Liste). */
+    val doubtful: Boolean get() = checks.any { it.level == CheckLevel.Warning }
+
+    /** Angaben pro 100 g auf eine Portion von [grams] Gramm hochgerechnet. Angaben pro Portion bleiben, wie sie sind. */
+    fun withPortion(grams: Double): Nutrition = per100g?.portion(grams, checks) ?: this
+}
+
+/** Nährwerte pro 100 g, so wie die Polymensa sie angibt (kcal schon aus kJ umgerechnet, falls nötig). */
+data class Per100g(val kcal: Double, val proteinG: Double, val carbsG: Double?, val fatG: Double?) {
+    fun portion(grams: Double, checks: List<CheckNote> = emptyList()): Nutrition {
+        val factor = grams / 100
+        return Nutrition(
+            kcal = kcal * factor,
+            proteinG = proteinG * factor,
+            carbsG = carbsG?.times(factor),
+            fatG = fatG?.times(factor),
+            weightG = grams,
+            estimated = true,
+            per100g = this,
+            checks = checks,
+        )
+    }
+}
 
 data class Meal(
     val mensa: Mensa,
@@ -72,16 +100,28 @@ data class Meal(
     val vegan: Boolean,
     /** Suppe, Salat, Dessert, Buffet nach Gewicht: zählt nicht als Hauptgericht. */
     val isSide: Boolean,
+    /**
+     * Warum die Nährwerte der Mensa nicht gelten: Sie gibt zwar welche an, aber sie haben die Prüfung nicht
+     * bestanden ([NutritionCheck]). Dann ist [nutrition] null, und das Gericht steht nicht in der Rangliste.
+     */
+    val nutritionProblem: String? = null,
 ) {
     val id: String get() = "${mensa.name}|${time.name}|$line|$name"
     fun price(group: PriceGroup): Double? = prices[group]
+
+    /** Dasselbe Gericht, Angaben pro 100 g (Polymensa) auf [grams] Gramm pro Portion gerechnet. */
+    fun withPortion(grams: Double): Meal =
+        if (nutrition?.per100g == null) this else copy(nutrition = nutrition.withPortion(grams))
 }
 
 /** Was beim Laden eines Tages herauskam. Eine Mensa kann ausfallen, ohne dass die anderen fehlen. */
 data class DayMenu(
     val meals: List<Meal>,
     val failed: Set<Mensa>,
-)
+) {
+    /** Alle Gerichte mit Angaben pro 100 g (Polymensa) auf [grams] Gramm pro Portion gerechnet. */
+    fun withPortion(grams: Double): DayMenu = copy(meals = meals.map { it.withPortion(grams) })
+}
 
 /** "PANIERTES SCHNITZEL" -> "Paniertes Schnitzel". Die UZH schreibt Gerichte komplett in Großbuchstaben. */
 internal fun String.calmCase(): String {

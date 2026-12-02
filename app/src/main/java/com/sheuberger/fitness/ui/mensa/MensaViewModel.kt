@@ -107,7 +107,8 @@ class MensaViewModel(
             val current = loads[sel.date] ?: MenuLoad.Loading
             val ranking = (current as? MenuLoad.Loaded)?.let { loaded ->
                 MensaRanking.rank(
-                    meals = loaded.menu.meals.filter { it.time == sel.time },
+                    // Polymensa: Angaben pro 100 g, gerechnet mit dem Portionsgewicht aus den Einstellungen.
+                    meals = loaded.menu.meals.filter { it.time == sel.time }.map { it.withPortion(prefs.polyPortionG) },
                     group = prefs.group,
                     budget = prefs.budget,
                     by = prefs.rankBy,

@@ -16,9 +16,11 @@ import java.time.LocalDate
  * Aufbau: weekly-rota-array (eine Woche pro Mensa) → day-of-week-array (Mo = 1) → opening-hour-array →
  * meal-time-array ("Mittag"/"Abend") → line-array (Ausgabe, z. B. "STREET") → meal.
  *
- * Achtung bei den Nährwerten: "energy" ist kcal pro Portion, "protein", "carbohydrates" und "fat" sind
- * Gramm pro 100 g, und "energy-outdated" sind kcal pro 100 g. Nachgerechnet: 4·Protein + 4·KH + 9·Fett
- * ergibt ziemlich genau "energy-outdated". Also: Portionsgewicht = energy / energy-outdated · 100 g.
+ * Achtung bei den Nährwerten: Alle gelten pro 100 g, nicht pro Portion. "energy" ist in kJ, "energy-outdated"
+ * in kcal (die ETH-Webseite zeigt "Nährwerte (pro 100g): Energie 386 kJ (92 kcal)"). Bis Version 2.3 las die App
+ * "energy" als kcal pro Portion; weil kJ / kcal immer 4,184 ergibt, wurde daraus für jedes Gericht eine
+ * 418-g-Portion. Wie schwer eine Portion wirklich ist, gibt die ETH nicht an. Die App rechnet deshalb mit einem
+ * angenommenen Gewicht ([MensaPreferences.polyPortionG]) und markiert die Werte als geschätzt.
  */
 object EthMenuParser {
 
@@ -57,7 +59,9 @@ object EthMenuParser {
 
     private fun parseMeal(mensa: Mensa, time: MealTime, lineName: String, meal: JsonObject): Meal? {
         val name = meal.str("name")?.trim().orEmpty()
-        if (name.isEmpty()) return null
+        // "Beachten Sie unser Tagesangebot!" steht freitagabends als Platzhalter im Plan, mit Preis und
+        // Fantasie-Nährwerten. Das ist kein Gericht.
+        if (name.isEmpty() || PlaceholderWords.any { name.contains(it, ignoreCase = true) }) return null
 
         val prices = buildMap {
             for (p in meal.arr("meal-price-array").mapNotNull { it.obj }) {
@@ -75,8 +79,18 @@ object EthMenuParser {
 
         val classes = meal.arr("meal-class-array").mapNotNull { it.obj?.str("desc")?.lowercase() }
         val vegan = "vegan" in classes
-        val side = "suppe" in classes || "salat" in classes ||
+        // Preis pro 100 g ("price-unit-code" 11) heißt Buffet nach Gewicht, kein Tellergericht.
+        val side = "suppe" in classes || "salat" in classes || meal.int("price-unit-code") == 11 ||
             SideWords.any { lineName.contains(it, ignoreCase = true) || name.contains(it, ignoreCase = true) }
+        val verdict = NutritionCheck.per100g(
+            kj = meal.double("energy"),
+            kcal = meal.double("energy-outdated"),
+            proteinG = meal.double("protein"),
+            carbsG = meal.double("carbohydrates"),
+            fatG = meal.double("fat"),
+            main = !side,
+            portionG = MensaPreferences.DEFAULT_POLY_PORTION_G,
+        )
 
         return Meal(
             mensa = mensa,
@@ -89,39 +103,19 @@ object EthMenuParser {
                 .split('|').map { it.trim() }.filter { it.isNotEmpty() }
                 .joinToString(", "),
             prices = prices,
-            nutrition = nutrition(meal),
+            nutrition = (verdict as? Verdict.Accepted)?.nutrition,
             vegetarian = vegan || "vegetarisch" in classes,
             vegan = vegan,
             isSide = side,
-        )
-    }
-
-    private fun nutrition(meal: JsonObject): Nutrition? {
-        // Jeder Wert muss plausibel sein (siehe Plausible), sonst zählt er als fehlend.
-        val kcalPortion = Plausible.kcal(meal.double("energy")) ?: return null
-        val protein100 = Plausible.gramsPer100g(meal.double("protein")) ?: return null
-        val carbs100 = Plausible.gramsPer100g(meal.double("carbohydrates"))
-        val fat100 = Plausible.gramsPer100g(meal.double("fat"))
-        val kcal100 = Plausible.kcalPer100g(meal.double("energy-outdated"))
-            ?: Plausible.kcalPer100g(4 * protein100 + 4 * (carbs100 ?: 0.0) + 9 * (fat100 ?: 0.0))
-            ?: return null
-        val factor = kcalPortion / kcal100 // = Portionsgewicht / 100 g
-        // Auch die umgerechneten Werte pro Portion prüfen: Ein unpassendes Paar aus energy und
-        // energy-outdated ergäbe sonst z. B. eine 5-kg-Portion.
-        val weight = Plausible.weightG(factor * 100) ?: return null
-        val protein = Plausible.proteinG(protein100 * factor) ?: return null
-        return Nutrition(
-            kcal = kcalPortion,
-            proteinG = protein,
-            carbsG = Plausible.carbsG(carbs100?.times(factor)),
-            fatG = Plausible.fatG(fat100?.times(factor)),
-            weightG = weight,
-            estimated = true,
+            nutritionProblem = (verdict as? Verdict.Rejected)?.reason,
         )
     }
 
     /** Beilagen und Angebote nach Gewicht, die nicht in die Rangliste gehören. */
     private val SideWords = listOf("suppe", "smoothie", "100g", "100 g", "dessert", "salatbuffet")
+
+    /** Einträge, die nur auf etwas anderes hinweisen ("Beachten Sie unser Tagesangebot!"). */
+    private val PlaceholderWords = listOf("beachten sie")
 }
 
 // --- kleine Helfer, damit das Lesen des JSON kurz bleibt ---

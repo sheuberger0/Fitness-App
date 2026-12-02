@@ -99,7 +99,8 @@ object NutritionFormat {
 
     /** Woher die Startwerte eines Mensa-Gerichts kommen, als kurzer Hinweis im Sheet. */
     fun origin(origin: PortionOrigin, estimated: Boolean): String = when (origin) {
-        PortionOrigin.PUBLISHED -> if (estimated) "Angaben der Mensa, Protein berechnet" else "Angaben der Mensa"
+        PortionOrigin.PUBLISHED ->
+            if (estimated) "≈ Angaben der Mensa pro 100 g, auf eine Portion hochgerechnet" else "Angaben der Mensa"
         PortionOrigin.LAST_TIME -> "Werte vom letzten Mal"
         PortionOrigin.GUESS -> "≈ Schätzung"
     }

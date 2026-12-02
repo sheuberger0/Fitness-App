@@ -581,7 +581,8 @@ private fun DishRow(meal: Meal, remainingKcal: Double?, onClick: () -> Unit, mod
         title = meal.name,
         onClick = onClick,
         subtitle = "${meal.mensa.title} · ${meal.line}",
-        trailing = NutritionFormat.kcal(kcal, estimated = nutrition == null),
+        // "≈" auch bei der Polymensa: Ihre Portion ist hochgerechnet (siehe Nutrition.estimated).
+        trailing = NutritionFormat.kcal(kcal, estimated = nutrition == null || nutrition.estimated),
         trailingSub = nutrition?.let { NutritionFormat.protein(it.proteinG) },
         subtitleBadge = if (fits) ({ FitsBadge() }) else null,
         modifier = modifier,

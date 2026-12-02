@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -417,10 +418,15 @@ private fun LazyListScope.results(
     }
     if (ranking.unrated.isNotEmpty()) {
         item(key = "unrated-label") {
+            val anyProblem = ranking.unrated.any { it.meal.nutritionProblem != null }
             Column(Modifier.padding(start = 4.dp, top = 28.dp, bottom = 10.dp)) {
-                SectionLabel("Ohne Nährwerte")
+                SectionLabel(if (anyProblem) "Ohne verlässliche Nährwerte" else "Ohne Nährwerte")
                 Text(
-                    "Im Budget, aber die Mensa gibt keine Nährwerte an.",
+                    if (anyProblem) {
+                        "Im Budget, aber ohne Nährwerte oder mit Werten, die nicht zusammenpassen. Tippe für Details."
+                    } else {
+                        "Im Budget, aber die Mensa gibt keine Nährwerte an."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -491,6 +497,10 @@ private fun BestMealCard(
             if (fits) {
                 Spacer(Modifier.width(8.dp))
                 FitsBadge()
+            }
+            if (meal.nutrition.doubtful) {
+                Spacer(Modifier.width(8.dp))
+                DoubtBadge()
             }
         }
         if (meal.meal.description.isNotEmpty()) {
@@ -582,6 +592,10 @@ private fun RankRow(
                         Spacer(Modifier.width(6.dp))
                         FitsBadge()
                     }
+                    if (meal.nutrition.doubtful) {
+                        Spacer(Modifier.width(6.dp))
+                        DoubtBadge()
+                    }
                 }
                 Text(
                     text = "${meal.where()} · ${MensaFormat.metricValue(meal, secondary)} ${secondary.unit}" +
@@ -660,9 +674,38 @@ private fun UnratedRow(meal: RankedMeal, onClick: () -> Unit, modifier: Modifier
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (meal.meal.nutritionProblem != null) {
+                    Spacer(Modifier.height(4.dp))
+                    DoubtBadge(text = "Nährwerte unstimmig")
+                }
             }
             Text(MensaFormat.chf(meal.price), style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
         }
+    }
+}
+
+/**
+ * Kleine Pille "unsicher": Die Prüfung hat etwas Verdächtiges gefunden (Details im Sheet, siehe
+ * [com.sheuberger.fitness.mensa.NutritionCheck]). In der Fehlerfarbe, aber zurückhaltend.
+ */
+@Composable
+internal fun DoubtBadge(modifier: Modifier = Modifier, text: String = "unsicher") {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .clip(CircleShape)
+            .background(colors.error.copy(alpha = 0.14f))
+            .padding(start = 6.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
+    ) {
+        Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = colors.error, modifier = Modifier.size(14.dp))
+        Spacer(Modifier.width(4.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.error,
+            maxLines = 1,
+        )
     }
 }
 
@@ -677,10 +720,16 @@ private fun Footer(ranking: Ranking, state: MensaUiState) {
             )
         }
         add("Preise für ${state.prefs.group.label}. Daten live von ETH Gastronomie und ZFV, ohne Gewähr.")
-        if (hasEth) add("Polymensa: Protein aus den Angaben pro 100 g auf die Portion hochgerechnet.")
+        if (hasEth) {
+            add(
+                "Polymensa gibt Nährwerte nur pro 100 g an: ≈ hochgerechnet auf ${state.prefs.polyPortionG.roundToInt()} g " +
+                    "pro Portion (in den Einstellungen änderbar).",
+            )
+        }
+        add("Alle Nährwerte sind geprüft: Die Kalorien müssen zu Protein, Kohlenhydraten und Fett passen.")
     }
     Text(
-        text = lines.joinToString("\n"),
+        text = lines.joinToString("\n").keepUnits(),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 20.dp),
