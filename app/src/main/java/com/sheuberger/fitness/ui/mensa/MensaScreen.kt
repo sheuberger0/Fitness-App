@@ -401,8 +401,7 @@ private fun LazyListScope.results(
         item(key = "ranking-label") {
             SectionLabel("Rangliste", Modifier.padding(start = 4.dp, top = 28.dp, bottom = 10.dp))
         }
-        // Höchster Wert der Liste: Ein verdächtiges Gericht auf Platz 2 kann mehr haben als Platz 1.
-        val top = ranking.ranked.maxOf { it.metric(state.prefs.rankBy) }
+        val top = ranking.ranked.first().metric(state.prefs.rankBy)
         itemsIndexed(ranking.ranked.drop(1), key = { _, it -> "rank:${it.meal.id}" }) { index, meal ->
             RankRow(
                 rank = index + 2,

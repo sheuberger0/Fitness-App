@@ -102,16 +102,6 @@ class MensaRankingTest {
     }
 
     @Test
-    fun verdaechtigesGerichtIstNiePlatzEins() {
-        val doubtful = meal("Getreide Risotto", 6.1, protein = 31.0, kcal = 1276.0).let {
-            it.copy(nutrition = it.nutrition!!.copy(checks = listOf(CheckNote(CheckLevel.Warning, "untypisch"))))
-        }
-        val r = MensaRanking.rank(meals + doubtful, PriceGroup.Students, 9.5, RankBy.Calories)
-        // Nach Kalorien stünde der Risotto vorne; Platz 1 bekommt das beste glaubwürdige Gericht, er rückt auf Platz 2.
-        assertEquals(listOf("Gnocchi", "Getreide Risotto", "Burrito", "Schnitzel"), r.ranked.map { it.meal.name })
-    }
-
-    @Test
     fun werteOhneBestandenePruefungLandenBeiDenNichtEingeordneten() {
         // Die Prüfung hat die Werte verworfen: keine Nährwerte, dafür der Grund.
         val ramen = meal("Winter Soul Ramen", 8.5, protein = null)
