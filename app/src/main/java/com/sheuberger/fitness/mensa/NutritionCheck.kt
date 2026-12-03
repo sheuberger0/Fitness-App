@@ -230,6 +230,15 @@ object NutritionCheck {
     }
 
     /**
+     * Vergleicht jedes erkannte Hauptgericht mit typischen Werten aus der Schweizer Nährwertdatenbank
+     * ([DishReference]) und schreibt das Ergebnis in die Prüfung: bestanden oder Warnung.
+     */
+    fun referenceCheck(meals: List<Meal>): List<Meal> = meals.map { meal ->
+        val comparison = DishReference.compare(meal) ?: return@map meal
+        meal.copy(nutrition = meal.nutrition!!.copy(checks = meal.nutrition.checks + comparison.note()))
+    }
+
+    /**
      * Dasselbe Gericht (gleicher Name) zweimal, aber mit stark verschiedenen Werten, z. B. "Getreide Risotto" am
      * 2.12.2026: 1276 kcal in der Unteren Mensa, 690 kcal in der Mensa Irchel. Mindestens eine Angabe stimmt dann
      * nicht. Welche, lässt sich nicht sagen: Beide bekommen eine Warnung und bleiben in der Rangliste.
@@ -251,8 +260,15 @@ object NutritionCheck {
                 val x = one.nutrition!!
                 val y = other.nutrition!!
                 if (!differs(x.kcal, y.kcal, 150.0) && !differs(x.proteinG, y.proteinG, 10.0)) continue
-                extra.getOrPut(a) { mutableListOf() } += conflictNote(here = x, other = other)
-                extra.getOrPut(b) { mutableListOf() } += conflictNote(here = y, other = one)
+                // Passt eine Angabe zur Referenz (DishReference) und die andere nicht, ist klar, welche verdächtig ist.
+                val oneRef = DishReference.compare(one)
+                val otherRef = DishReference.compare(other)
+                val oneTypical = oneRef?.typical == true
+                val otherTypical = otherRef?.typical == true
+                val onlyOtherSuspect = oneTypical && otherRef != null && !otherTypical
+                val onlyOneSuspect = otherTypical && oneRef != null && !oneTypical
+                if (!onlyOtherSuspect) extra.getOrPut(a) { mutableListOf() } += conflictNote(here = x, other = other)
+                if (!onlyOneSuspect) extra.getOrPut(b) { mutableListOf() } += conflictNote(here = y, other = one)
             }
         }
         if (extra.isEmpty()) return meals

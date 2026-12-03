@@ -65,10 +65,20 @@ object MensaRanking {
             RankBy.Value -> compareByDescending<RankedMeal> { it.proteinPerFranc }.thenByDescending { it.nutrition.proteinG }
         }
         return Ranking(
-            ranked = affordable.filter { it.meal.nutrition != null }.sortedWith(comparator.thenBy { it.price }),
+            ranked = trustworthyFirst(affordable.filter { it.meal.nutrition != null }.sortedWith(comparator.thenBy { it.price })),
             unrated = affordable.filter { it.meal.nutrition == null }.sortedBy { it.price },
             tooExpensive = mains.filter { it.price(group)!! > budget + 0.001 }.distinctBy { it.name.lowercase() }.size,
         )
+    }
+
+    /**
+     * Platz 1 (die große Karte oben) bekommt nie ein Gericht mit verdächtigen Werten ([Nutrition.doubtful]):
+     * Steht eines vorne, rückt das beste glaubwürdige an die Spitze. Die übrigen behalten ihre Reihenfolge.
+     */
+    private fun trustworthyFirst(sorted: List<RankedMeal>): List<RankedMeal> {
+        val best = sorted.indexOfFirst { !it.nutrition.doubtful }
+        if (best <= 0) return sorted
+        return listOf(sorted[best]) + sorted.filterIndexed { i, _ -> i != best }
     }
 
     /**

@@ -3,6 +3,7 @@ package com.sheuberger.fitness.mensa
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -101,6 +102,16 @@ class MensaRankingTest {
     }
 
     @Test
+    fun verdaechtigesGerichtIstNiePlatzEins() {
+        val doubtful = meal("Getreide Risotto", 6.1, protein = 31.0, kcal = 1276.0).let {
+            it.copy(nutrition = it.nutrition!!.copy(checks = listOf(CheckNote(CheckLevel.Warning, "untypisch"))))
+        }
+        val r = MensaRanking.rank(meals + doubtful, PriceGroup.Students, 9.5, RankBy.Calories)
+        // Nach Kalorien stünde der Risotto vorne; Platz 1 bekommt das beste glaubwürdige Gericht, er rückt auf Platz 2.
+        assertEquals(listOf("Gnocchi", "Getreide Risotto", "Burrito", "Schnitzel"), r.ranked.map { it.meal.name })
+    }
+
+    @Test
     fun werteOhneBestandenePruefungLandenBeiDenNichtEingeordneten() {
         // Die Prüfung hat die Werte verworfen: keine Nährwerte, dafür der Grund.
         val ramen = meal("Winter Soul Ramen", 8.5, protein = null)
@@ -149,8 +160,9 @@ class MensaRankingTest {
         val menu = client.load(LocalDate.of(2026, 12, 2))
         assertTrue(menu.failed.isEmpty())
         assertEquals(listOf(Mensa.UzhUntere, Mensa.UzhIrchel), menu.meals.map { it.mensa }.sorted())
-        // Beide Einträge tragen die Warnung, denn welche Angabe falsch ist, weiß niemand.
-        assertTrue(menu.meals.all { it.nutrition!!.doubtful })
+        // Nur der untypische Wert (220 kcal pro 100 g statt 125 bis 172 für einen Risotto) trägt die Warnung.
+        assertTrue(menu.meals.single { it.mensa == Mensa.UzhUntere }.nutrition!!.doubtful)
+        assertFalse(menu.meals.single { it.mensa == Mensa.UzhIrchel }.nutrition!!.doubtful)
     }
 
     @Test

@@ -172,10 +172,13 @@ class MensaParserTest {
         assertTrue(untere.nutrition!!.checks.any { "nachgerechnet 1257 kcal" in it.text })
         assertFalse(untere.nutrition!!.doubtful)
 
-        // Zusammen nicht: dasselbe Gericht, fast doppelt so viele Kalorien.
-        val (a, b) = NutritionCheck.crossCheck(listOf(untere, irchel))
+        // Zusammen nicht: dasselbe Gericht, fast doppelt so viele Kalorien. Die Schweizer Nährwertdatenbank sagt,
+        // welche Angabe untypisch ist: 220 kcal pro 100 g (Untere) gegen 109 (Irchel), ein Risotto hat 125 bis 172.
+        val (a, b) = NutritionCheck.crossCheck(NutritionCheck.referenceCheck(listOf(untere, irchel)))
         assertTrue(a.nutrition!!.doubtful)
-        assertTrue(b.nutrition!!.doubtful)
+        assertTrue(a.nutrition!!.checks.any { "220 kcal pro 100 g: 1,7-mal so viel wie ein typischer Risotto" in it.text })
+        assertFalse(b.nutrition!!.doubtful)
+        assertTrue(b.nutrition!!.checks.any { it.level == CheckLevel.Passed && "typischen Risotto" in it.text })
     }
 
     @Test
