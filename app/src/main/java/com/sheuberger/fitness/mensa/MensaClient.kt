@@ -42,7 +42,9 @@ class MensaClient(
         }
         val menu = DayMenu(
             // Erst mit allen Mensen zusammen lässt sich prüfen, ob dasselbe Gericht anderswo ganz andere Werte hat.
-            meals = NutritionCheck.crossCheck(result.flatMap { (_, r) -> r.getOrDefault(emptyList()) }),
+            meals = NutritionCheck.crossCheck(
+                NutritionCheck.referenceCheck(result.flatMap { (_, r) -> r.getOrDefault(emptyList()) }),
+            ),
             failed = result.filter { (_, r) -> r.isFailure }.map { it.first }.toSet(),
         )
         // Nur speichern, wenn alles geklappt hat. Sonst versucht es der nächste Aufruf noch einmal.

@@ -3,6 +3,7 @@ package com.sheuberger.fitness.mensa
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
@@ -149,8 +150,9 @@ class MensaRankingTest {
         val menu = client.load(LocalDate.of(2026, 12, 2))
         assertTrue(menu.failed.isEmpty())
         assertEquals(listOf(Mensa.UzhUntere, Mensa.UzhIrchel), menu.meals.map { it.mensa }.sorted())
-        // Beide Einträge tragen die Warnung, denn welche Angabe falsch ist, weiß niemand.
-        assertTrue(menu.meals.all { it.nutrition!!.doubtful })
+        // Nur der untypische Wert (220 kcal pro 100 g statt 125 bis 172 für einen Risotto) trägt die Warnung.
+        assertTrue(menu.meals.single { it.mensa == Mensa.UzhUntere }.nutrition!!.doubtful)
+        assertFalse(menu.meals.single { it.mensa == Mensa.UzhIrchel }.nutrition!!.doubtful)
     }
 
     @Test

@@ -211,7 +211,7 @@ class NutritionCheckTest {
         )
 
     @Test
-    fun crossCheck_starkVerschiedeneWerte_warnungAnBeiden() {
+    fun crossCheck_starkVerschiedeneWerte_dieUntypischeBekommtDieWarnung() {
         val meals = listOf(
             dish(Mensa.UzhUntere, 1276.0, 30.9),
             dish(Mensa.UzhIrchel, 690.0, 15.4),
@@ -219,13 +219,36 @@ class NutritionCheckTest {
             dish(Mensa.UzhIrchel, 714.0, 32.9, name = "Poulet Cordon Bleu"),
         )
         val checked = NutritionCheck.crossCheck(meals)
+        // 600 g: 213 kcal pro 100 g ist untypisch für einen Risotto (BLV: 125 bis 172), 115 kcal sind normal.
         assertTrue(checked[0].nutrition!!.doubtful)
-        assertTrue(checked[1].nutrition!!.doubtful)
+        assertFalse(checked[1].nutrition!!.doubtful)
         val note = checked[0].nutrition!!.checks.single { it.level == CheckLevel.Warning }.text
         assertTrue(note, "Mensa Irchel" in note && "690 kcal" in note && "hier 1276 kcal" in note)
         // Fast gleiche Werte sind kein Widerspruch.
         assertFalse(checked[2].nutrition!!.doubtful)
         assertFalse(checked[3].nutrition!!.doubtful)
+    }
+
+    @Test
+    fun crossCheck_ohneReferenz_warnungAnBeiden() {
+        // Für einen "Tagesteller" gibt es keine typischen Werte: Welche Angabe falsch ist, bleibt offen.
+        val checked = NutritionCheck.crossCheck(
+            listOf(dish(Mensa.UzhUntere, 1276.0, 30.9, name = "Tagesteller"), dish(Mensa.UzhIrchel, 690.0, 15.4, name = "Tagesteller")),
+        )
+        assertTrue(checked.all { it.nutrition!!.doubtful })
+    }
+
+    @Test
+    fun referenceCheck_vergleichtMitTypischenWerten() {
+        val checked = NutritionCheck.referenceCheck(
+            listOf(dish(Mensa.UzhUntere, 1276.0, 30.9), dish(Mensa.UzhIrchel, 690.0, 15.4), dish(Mensa.UzhObere, 700.0, 30.0, name = "Tagesteller")),
+        )
+        val untere = checked[0].nutrition!!.checks.last()
+        assertEquals(CheckLevel.Warning, untere.level)
+        assertTrue(untere.text, "213 kcal pro 100 g: 1,6-mal so viel wie ein typischer Risotto" in untere.text)
+        assertEquals(CheckLevel.Passed, checked[1].nutrition!!.checks.last().level)
+        // Unbekannte Gerichtsart: nichts hinzugefügt.
+        assertTrue(checked[2].nutrition!!.checks.isEmpty())
     }
 
     @Test
